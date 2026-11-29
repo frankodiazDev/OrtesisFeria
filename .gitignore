@@ -1,0 +1,18 @@
+# Compilación
+build/
+*.bin
+*.elf
+*.map
+*.hex
+
+# PlatformIO (por si se usa más adelante)
+.pio/
+
+# Sistema / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/tasks.json
+!.vscode/settings.json
+!.vscode/extensions.json

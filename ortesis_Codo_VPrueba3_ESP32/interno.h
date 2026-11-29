@@ -1,0 +1,91 @@
+// ============================================================
+// DEFINICIONES INTERNAS - no hace falta tocar este archivo.
+// Lista de estados, conversion codo -> servo, duraciones
+// calculadas y chequeos que impiden compilar una
+// configuracion peligrosa.
+// ============================================================
+#pragma once
+#include "config.h"
+
+// ---------- ESTADOS ----------
+enum Estado {
+  ARRANQUE,              // al encender: ir a la posicion inicial
+  ESPERA,                // quieto, esperando una pulsacion de INICIO
+  FLEXIONANDO,           // moviendo hacia ANGULO_FLEXION
+  PAUSA_FLEXION,         // quieto con el codo doblado
+  EXTENDIENDO,           // moviendo hacia ANGULO_EXTENSION
+  PAUSA_EXTENSION,       // quieto con el codo estirado
+  VOLVIENDO_A_DESCANSO,  // fin de serie: volver a extension
+  DESCANSO,              // quieto entre series
+  EMERGENCIA             // quieto; sale con el pulsador (pulsar y soltar) o el comando S
+};
+
+// Comandos recibidos por el monitor serie (ver comandos.ino)
+enum Comando {
+  CMD_NINGUNO,
+  CMD_INICIO,       // I
+  CMD_SALIR,        // S: salir de EMERGENCIA
+  CMD_EMERGENCIA    // E
+};
+
+// Tiempo que una entrada debe mantenerse estable para contar:
+//   - boton INICIO suelto (para armarlo) y pulsado (para empezar)
+//   - pulsacion para salir de EMERGENCIA
+//   - pulsador suelto despues de salir (evita que el rebote
+//     del contacto vuelva a activar la emergencia)
+const unsigned long ANTIRREBOTE_MS = 50;
+
+// ---------- CONVERSION CODO -> SERVO ----------
+constexpr int codoAServo(int anguloCodo) {
+  return SERVO_EN_EXTENSION + SENTIDO_FLEXION * anguloCodo;
+}
+
+// ---------- DURACION ESTIMADA ----------
+// Una repeticion = ida + vuelta + las dos pausas
+constexpr unsigned long DURACION_REP_MS =
+    2UL * (unsigned long)(ANGULO_FLEXION - ANGULO_EXTENSION) * DELAY_POR_GRADO
+    + PAUSA_EN_FLEXION + PAUSA_EN_EXTENSION;
+constexpr unsigned long DURACION_SERIE_MS =
+    DURACION_REP_MS * (unsigned long)NUMERO_REPETICIONES;
+constexpr unsigned long DURACION_SESION_MS =
+    DURACION_SERIE_MS * NUMERO_SERIES + PAUSA_ENTRE_SERIES * (NUMERO_SERIES - 1);
+
+// ---------- CHEQUEOS EN COMPILACION ----------
+static_assert(SENTIDO_FLEXION == 1 || SENTIDO_FLEXION == -1,
+              "SENTIDO_FLEXION debe ser +1 o -1");
+static_assert(ANGULO_MINIMO_SEGURO <= ANGULO_EXTENSION &&
+              ANGULO_FLEXION <= ANGULO_MAXIMO_SEGURO,
+              "Angulos de movimiento fuera de los limites de seguridad");
+static_assert(codoAServo(ANGULO_MINIMO_SEGURO) >= 0 &&
+              codoAServo(ANGULO_MINIMO_SEGURO) <= 180,
+              "Limite minimo cae fuera del rango del servo (0-180)");
+static_assert(codoAServo(ANGULO_MAXIMO_SEGURO) >= 0 &&
+              codoAServo(ANGULO_MAXIMO_SEGURO) <= 180,
+              "Limite maximo cae fuera del rango del servo (0-180)");
+static_assert(NUMERO_SERIES >= 1 && NUMERO_REPETICIONES >= 1,
+              "Debe haber al menos 1 serie y 1 repeticion");
+// Margen de 10% para lo que tardan los mensajes por serial
+static_assert(DURACION_SERIE_MS + DURACION_SERIE_MS / 10 < TIMEOUT_SERIE_MS,
+              "Una serie dura mas que TIMEOUT_SERIE_MS: baja repeticiones/pausas o sube el timeout");
+static_assert(PAUSA_ENTRE_SERIES < TIMEOUT_SERIE_MS,
+              "PAUSA_ENTRE_SERIES debe ser menor que TIMEOUT_SERIE_MS");
+
+// ---------- CHEQUEOS DE PINES (ESP32 clasico) ----------
+constexpr bool pinProhibido(int p) {
+  return p == 0 || p == 1 || p == 2 || p == 3 || p == 5 ||
+         (p >= 6 && p <= 12) || p == 15;
+}
+static_assert(!pinProhibido(PIN_INICIO) && !pinProhibido(PIN_EMERGENCIA) &&
+              !pinProhibido(PIN_DETENER) && !pinProhibido(PIN_SERVO),
+              "Pin de arranque, USB serie o flash: elegir otro GPIO");
+static_assert(PIN_INICIO < 34 && PIN_EMERGENCIA < 34 && PIN_DETENER < 34,
+              "GPIO 34-39 no tienen pull-up interna: no sirven para botones");
+static_assert(PIN_SERVO < 34, "GPIO 34-39 son solo entrada: no sirven para el servo");
+
+// ---------- PWM DEL SERVO ----------
+constexpr unsigned long PERIODO_SERVO_US = 1000000UL / SERVO_FRECUENCIA_HZ;
+constexpr uint32_t DUTY_MAXIMO = (1UL << SERVO_RESOLUCION_BITS) - 1;
+static_assert(PULSO_MIN < PULSO_MAX && PULSO_MAX < (int)PERIODO_SERVO_US,
+              "Pulsos del servo fuera del periodo PWM");
+
+static_assert(PERIODO_ESTADO_MS >= 50, "PERIODO_ESTADO_MS muy corto: satura el puerto serie");

@@ -1,0 +1,44 @@
+{
+  "version": "2.0.0",
+  "inputs": [
+    {
+      "id": "puerto",
+      "type": "promptString",
+      "description": "Puerto de la ESP32 (ej: COM3)",
+      "default": "COM3"
+    }
+  ],
+  "tasks": [
+    {
+      "label": "Compilar órtesis",
+      "type": "shell",
+      "command": "arduino-cli compile --fqbn esp32:esp32:esp32 --warnings all ortesis_Codo_VPrueba3_ESP32",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$gcc"
+    },
+    {
+      "label": "Cargar órtesis",
+      "type": "shell",
+      "command": "arduino-cli compile --fqbn esp32:esp32:esp32 --upload -p ${input:puerto} ortesis_Codo_VPrueba3_ESP32",
+      "problemMatcher": "$gcc"
+    },
+    {
+      "label": "Compilar prueba de servo",
+      "type": "shell",
+      "command": "arduino-cli compile --fqbn esp32:esp32:esp32 servo_prueba_esp32",
+      "problemMatcher": "$gcc"
+    },
+    {
+      "label": "Cargar prueba de servo",
+      "type": "shell",
+      "command": "arduino-cli compile --fqbn esp32:esp32:esp32 --upload -p ${input:puerto} servo_prueba_esp32",
+      "problemMatcher": "$gcc"
+    },
+    {
+      "label": "Monitor serie",
+      "type": "shell",
+      "command": "arduino-cli monitor -p ${input:puerto} -c baudrate=115200",
+      "problemMatcher": []
+    }
+  ]
+}
