@@ -1,6 +1,6 @@
-// ============================================================
+// ============================================================ v1.0.0
 // COMANDOS POR MONITOR SERIE (115200 baudios)
-// ============================================================
+// ============================================================v1.0.0
 //   I  o  INICIO      empezar sesion        (en ESPERA) o reanudar (en PAUSADO)
 //   P  o  PAUSA       palanca: inicia / pausa / reanuda (igual que el boton INICIO)
 //   S  o  SALIR       salir de EMERGENCIA   (solo en EMERGENCIA y

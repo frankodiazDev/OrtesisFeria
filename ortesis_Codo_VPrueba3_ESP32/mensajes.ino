@@ -4,7 +4,7 @@
 
 void mostrarConfiguracion() {
   Serial.println(F(""));
-  Serial.println(F("=== ORTESIS CODO VPrueba3 ESP32 ==="));
+  Serial.println(F("=== ORTESIS CODO VPrueba3 ESP32 - v" VERSION_FIRMWARE " ==="));
   Serial.println(F(""));
   mostrarComandos();
 

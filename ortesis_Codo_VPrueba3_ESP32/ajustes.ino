@@ -118,7 +118,7 @@ void fijarMensajeConfig(const char* texto) {
 }
 
 void mostrarAjustes() {
-  Serial.print(F("Ajustes ("));
+  Serial.print(F("Firmware v" VERSION_FIRMWARE " | Ajustes ("));
   Serial.print(nombreModo());
   Serial.println(F("):"));
   Serial.print(F("  series="));      Serial.print(aj.series);

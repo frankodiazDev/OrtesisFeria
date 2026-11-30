@@ -9,7 +9,7 @@ const char DASHBOARD_HTML[] PROGMEM = R"DASH(<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Órtesis de codo · Dashboard</title>
+<title>Órtesis de codo · Dashboard v1.0.0</title>
 <style>
 :root{
   --bg:#f4f5f7; --card:#ffffff; --ink:#16181d; --ink2:#5b616e; --ink3:#8a909c;
@@ -143,7 +143,7 @@ details{margin-top:10px} summary{cursor:pointer;color:var(--ink2);font-size:13px
 <header>
   <div>
     <h1>Órtesis motorizada de codo</h1>
-    <div class="sub">Prototipo · monitoreo en tiempo real de la sesión de ejercicio</div>
+    <div class="sub">Prototipo · monitoreo en tiempo real de la sesión de ejercicio · <span id="ver" class="tab">v1.0.0</span></div>
   </div>
   <div class="grow"></div>
   <span id="conn" class="pill"><span class="dot"></span><span id="connTxt">Sin conexión</span></span>
@@ -255,6 +255,7 @@ details{margin-top:10px} summary{cursor:pointer;color:var(--ink2);font-size:13px
 
 <script>
 "use strict";
+const VERSION_DASHBOARD="1.0.0";
 // ---------- Estados y diagrama ----------
 const ST = {
   ARRANQUE:{t:"Arranque",x:105,y:55},
@@ -384,6 +385,9 @@ function render(d){
   $("banner").classList.toggle("show",d.e==="EMERGENCIA");
   $("bannerCause").textContent=CAUSA[d.c]||"";
   renderCfg(d);
+  if(d.v){ $("ver").textContent = d.v===VERSION_DASHBOARD ? "v"+d.v
+      : "dashboard v"+VERSION_DASHBOARD+" · firmware v"+d.v;
+    $("ver").title = d.v===VERSION_DASHBOARD ? "Dashboard y firmware en la misma versión" : "Versiones distintas: actualiza el que esté atrasado"; }
   const enSes = !["ARRANQUE","ESPERA","EMERGENCIA","PAUSADO"].includes(d.e);
   $("cI").textContent = d.e==="PAUSADO" ? "Reanudar" : enSes ? "Pausar" : "Iniciar sesión";
   $("cI").classList.toggle("warnbtn", enSes);
@@ -587,7 +591,7 @@ function startSim(){
     else if(S.e==="PAUSA_EXTENSION"&&te>=CFG.pExt){endRep();}
     else if(S.e==="DESCANSO"&&te>=CFG.pSer){S.s++;S.r=1;rep();}
     const de={ARRANQUE:S.dur,FLEXIONANDO:S.dur,EXTENDIENDO:S.dur,VOLVIENDO_A_DESCANSO:S.dur,PAUSA_FLEXION:CFG.pFlex,PAUSA_EXTENSION:CFG.pExt,DESCANSO:CFG.pSer}[S.e]||0;
-    render({e:S.e,a:S.a,s:S.s,ns:CFG.ns,r:S.r,nr:CFG.nr,rs:S.rs,sc:S.sc,ses:S.ses?1:0,te:S.clock-S.tState,de,
+    render({v:VERSION_DASHBOARD,e:S.e,a:S.a,s:S.s,ns:CFG.ns,r:S.r,nr:CFG.nr,rs:S.rs,sc:S.sc,ses:S.ses?1:0,te:S.clock-S.tState,de,
       tt:S.ses?(S.e==="PAUSADO"?S.pClock:S.clock)-S.tSes:0,c:S.c,ex:CFG.ex,fl:CFG.fl,t:S.clock,pp:S.pp||"",o:S.from,d:S.to,
       pf:CFG.pFlex,pe:CFG.pExt,pd:CFG.pSer,mg:CFG.msGrado,md:simModo(),lmin:LIM.min,lmax:LIM.max,cm:simMsg.cm,cn:simMsg.cn});
   },100);

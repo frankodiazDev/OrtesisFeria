@@ -64,7 +64,7 @@ int armarEstadoJson(char* buf, size_t largo) {
     "\"rs\":%d,\"sc\":%d,\"ses\":%d,\"te\":%lu,\"de\":%lu,\"tt\":%lu,"
     "\"c\":\"%s\",\"ex\":%d,\"fl\":%d,\"t\":%lu,"
     "\"pf\":%lu,\"pe\":%lu,\"pd\":%lu,\"mg\":%lu,\"md\":\"%s\","
-    "\"lmin\":%d,\"lmax\":%d,\"cm\":\"%s\",\"cn\":%u,\"pp\":\"%s\",\"o\":%.1f,\"d\":%d}",
+    "\"lmin\":%d,\"lmax\":%d,\"cm\":\"%s\",\"cn\":%u,\"pp\":\"%s\",\"o\":%.1f,\"d\":%d,\"v\":\"%s\"}",
     nombreEstado(estado), codoMandadoActual(),
     serieActual, aj.series, repActual, aj.reps,
     repsSesion, sesionesCompletas, sesionActiva ? 1 : 0,
@@ -74,7 +74,7 @@ int armarEstadoJson(char* buf, size_t largo) {
     aj.pFlex, aj.pExt, aj.descanso, aj.msGrado, nombreModo(),
     ANGULO_MINIMO_SEGURO, ANGULO_MAXIMO_SEGURO, mensajeConfig, numeroMensajeConfig,
     estado == PAUSADO ? nombreEstado(estadoAntesPausa) : "",
-    origenMovimiento(), destinoMovimiento());
+    origenMovimiento(), destinoMovimiento(), VERSION_FIRMWARE);
 }
 
 void imprimirEstado() {

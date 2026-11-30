@@ -7,6 +7,11 @@
 #pragma once
 #include "config.h"
 
+// ---------- VERSION ----------
+// Version del firmware. Se muestra al arrancar, en el comando AJUSTES
+// y en el dashboard. Subirla en cada cambio que se cargue en la ortesis.
+#define VERSION_FIRMWARE "1.0.0"
+
 // ---------- ESTADOS ----------
 enum Estado {
   ARRANQUE,              // al encender: ir a la posicion inicial

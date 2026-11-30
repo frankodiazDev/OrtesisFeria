@@ -1,6 +1,6 @@
 /*
  * ============================================================
- * ORTESIS MOTORIZADA DE CODO - VERSION VPrueba3 ESP32
+ * ORTESIS MOTORIZADA DE CODO - VPrueba3 ESP32 - v1.0.0 (VERSION_FIRMWARE en interno.h)
  * ============================================================
  * Misma logica que VPrueba3 (Arduino Uno), portada a ESP32:
  *  - Servo por LEDC propio en vez de Servo.h (el primer pulso es
