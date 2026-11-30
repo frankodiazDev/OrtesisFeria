@@ -16,8 +16,10 @@ enum Estado {
   EXTENDIENDO,           // moviendo hacia ANGULO_EXTENSION
   PAUSA_EXTENSION,       // quieto con el codo estirado
   VOLVIENDO_A_DESCANSO,  // fin de serie: volver a extension
+                         // (solo si INICIAR_CON_FLEXION = false)
   DESCANSO,              // quieto entre series
-  EMERGENCIA             // quieto; sale con el pulsador (pulsar y soltar) o el comando S
+  EMERGENCIA,            // quieto; sale con el pulsador (pulsar y soltar) o el comando S
+  PAUSADO                // sesion en pausa: servo quieto CON fuerza; INICIO o P reanuda
 };
 
 // Comandos recibidos por el monitor serie (ver comandos.ino)
@@ -26,6 +28,7 @@ enum Comando {
   CMD_INICIO,       // I
   CMD_SALIR,        // S: salir de EMERGENCIA
   CMD_EMERGENCIA,   // E
+  CMD_PALANCA,      // P: inicia / pausa / reanuda (igual que el boton INICIO)
   CMD_CONFIG        // clave=valor, FERIA, NORMAL, AJUSTES (ver ajustes.ino)
 };
 

@@ -1,7 +1,8 @@
 // ============================================================
 // COMANDOS POR MONITOR SERIE (115200 baudios)
 // ============================================================
-//   I  o  INICIO      empezar sesion        (solo en ESPERA)
+//   I  o  INICIO      empezar sesion        (en ESPERA) o reanudar (en PAUSADO)
+//   P  o  PAUSA       palanca: inicia / pausa / reanuda (igual que el boton INICIO)
 //   S  o  SALIR       salir de EMERGENCIA   (solo en EMERGENCIA y
 //                                            con el pulsador SUELTO)
 //   E  o  EMERGENCIA  entrar a EMERGENCIA   (en cualquier estado)
@@ -34,6 +35,7 @@ Comando interpretarComando() {
     if      (!strcmp(bufferComando, "I") || !strcmp(bufferComando, "INICIO"))     c = CMD_INICIO;
     else if (!strcmp(bufferComando, "S") || !strcmp(bufferComando, "SALIR"))      c = CMD_SALIR;
     else if (!strcmp(bufferComando, "E") || !strcmp(bufferComando, "EMERGENCIA")) c = CMD_EMERGENCIA;
+    else if (!strcmp(bufferComando, "P") || !strcmp(bufferComando, "PAUSA"))      c = CMD_PALANCA;
     else if (!strcmp(bufferComando, "@1")) activarTransmision(true);
     else if (!strcmp(bufferComando, "@0")) activarTransmision(false);
     else if (esLineaConfig(bufferComando)) { encolarConfig(bufferComando); c = CMD_CONFIG; }
@@ -70,7 +72,7 @@ Comando leerComando() {
 }
 
 void mostrarComandos() {
-  Serial.println(F("Comandos: I = inicio | S = salir de emergencia | E = emergencia"));
+  Serial.println(F("Comandos: I = inicio | P = inicio/pausa/reanudar | S = salir de emergencia | E = emergencia"));
   Serial.println(F("Ajustes (en ESPERA): series=2;reps=15;flexion=110;extension=5;"));
   Serial.println(F("  pflex=0.1;pext=5;descanso=10;velocidad=10  | FERIA | NORMAL | AJUSTES"));
 }

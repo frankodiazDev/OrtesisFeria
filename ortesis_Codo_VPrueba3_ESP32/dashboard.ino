@@ -13,7 +13,7 @@
 // WIFI_NOMBRE y responde en http://192.168.4.1
 //   /        pagina del dashboard
 //   /estado  el mismo JSON (sin @)
-//   /cmd?c=I | S | E   mismos comandos que el monitor serie
+//   /cmd?c=I | P | S | E   mismos comandos que el monitor serie
 //   /config?l=series=3;reps=10   ajustes (o FERIA / NORMAL)
 // ============================================================
 
@@ -37,6 +37,7 @@ const char* nombreEstado(Estado e) {
     case VOLVIENDO_A_DESCANSO: return "VOLVIENDO_A_DESCANSO";
     case DESCANSO:             return "DESCANSO";
     case EMERGENCIA:           return "EMERGENCIA";
+    case PAUSADO:              return "PAUSADO";
   }
   return "?";
 }
@@ -63,15 +64,16 @@ int armarEstadoJson(char* buf, size_t largo) {
     "\"rs\":%d,\"sc\":%d,\"ses\":%d,\"te\":%lu,\"de\":%lu,\"tt\":%lu,"
     "\"c\":\"%s\",\"ex\":%d,\"fl\":%d,\"t\":%lu,"
     "\"pf\":%lu,\"pe\":%lu,\"pd\":%lu,\"mg\":%lu,\"md\":\"%s\","
-    "\"lmin\":%d,\"lmax\":%d,\"cm\":\"%s\",\"cn\":%u}",
+    "\"lmin\":%d,\"lmax\":%d,\"cm\":\"%s\",\"cn\":%u,\"pp\":\"%s\"}",
     nombreEstado(estado), codoMandadoActual(),
     serieActual, aj.series, repActual, aj.reps,
     repsSesion, sesionesCompletas, sesionActiva ? 1 : 0,
     ahora - inicioEstado, duracionEstadoMs(),
-    sesionActiva ? ahora - inicioSesion : 0UL,
+    sesionActiva ? (estado == PAUSADO ? inicioPausa : ahora) - inicioSesion : 0UL,
     causaEmergencia, aj.extension, aj.flexion, ahora,
     aj.pFlex, aj.pExt, aj.descanso, aj.msGrado, nombreModo(),
-    ANGULO_MINIMO_SEGURO, ANGULO_MAXIMO_SEGURO, mensajeConfig, numeroMensajeConfig);
+    ANGULO_MINIMO_SEGURO, ANGULO_MAXIMO_SEGURO, mensajeConfig, numeroMensajeConfig,
+    estado == PAUSADO ? nombreEstado(estadoAntesPausa) : "");
 }
 
 void imprimirEstado() {
@@ -129,6 +131,7 @@ void paginaComando() {
   if      (c == "I") comandoWeb = CMD_INICIO;
   else if (c == "S") comandoWeb = CMD_SALIR;
   else if (c == "E") comandoWeb = CMD_EMERGENCIA;
+  else if (c == "P") comandoWeb = CMD_PALANCA;
   else { servidor.send(400, "text/plain", "comando desconocido"); return; }
   Serial.print(F("Comando web: "));
   Serial.println(c);

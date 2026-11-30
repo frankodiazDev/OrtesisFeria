@@ -55,7 +55,7 @@ void mostrarConfiguracion() {
   Serial.println(F(" - Sin feedback: NO detecta bloqueo"));
   Serial.println(F(""));
   Serial.println(F("!! ENCENDER BUCK !!"));
-  Serial.println(F("INICIO (GPIO25) = iniciar"));
+  Serial.println(F("INICIO (GPIO25) = iniciar / pausar / reanudar"));
   Serial.println(F("DETENER (GPIO27) = detener"));
   Serial.println(F("Pulsador = emergencia"));
   Serial.println(F(""));
@@ -139,6 +139,16 @@ void mensajeSesionDetenida(int angulo) {
   Serial.print(F("DETENER: sesion detenida en "));
   Serial.print(angulo);
   Serial.println(F(" grados"));
+}
+
+void mensajePausa(int angulo) {
+  Serial.print(F("|| PAUSA en "));
+  Serial.print(angulo);
+  Serial.println(F(" grados (INICIO o P para seguir, DETENER para terminar)"));
+}
+
+void mensajeReanuda() {
+  Serial.println(F(">> Reanudando"));
 }
 
 void mensajeDetenerPulsado() {

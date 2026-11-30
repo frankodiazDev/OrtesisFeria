@@ -22,7 +22,8 @@
  *   posicion mandada: si el brazo se movio, el servo SALTA hasta ahi.
  *
  * Variante de VPrueba2 que usa solo pulsadores (sin palanca):
- *  - Boton INICIO  (GPIO25): una pulsacion empieza una sesion.
+ *  - Boton INICIO  (GPIO25): funciona como PALANCA
+ *      en ESPERA inicia | en sesion pausa | en PAUSADO reanuda: una pulsacion empieza una sesion.
  *      Solo cuenta si el boton estuvo suelto antes; al encender
  *      con el boton apretado, al terminar una sesion o al salir
  *      de EMERGENCIA hay que soltarlo y pulsarlo de nuevo.
@@ -61,9 +62,12 @@
  *   fin de repeticion ---> siguiente repeticion, o
  *                          VOLVIENDO_A_DESCANSO / DESCANSO (fin de serie), o
  *                          ESPERA (fin de sesion)
- *   VOLVIENDO_A_DESCANSO > DESCANSO          (llego a extension)
+ *   VOLVIENDO_A_DESCANSO > DESCANSO          (llego a extension; solo pasa
+ *                                             si INICIAR_CON_FLEXION = false)
  *   DESCANSO ------------> siguiente serie   (paso PAUSA_ENTRE_SERIES)
- *   en sesion -----------> ESPERA            (pulsacion de DETENER)
+ *   en sesion -----------> PAUSADO           (INICIO o P)
+ *   PAUSADO -------------> estado anterior   (INICIO o P; sigue donde iba)
+ *   en sesion o PAUSADO -> ESPERA            (pulsacion de DETENER)
  *   cualquiera ----------> EMERGENCIA        (pulsador, comando E o timeout)
  *   EMERGENCIA ----------> ESPERA            (pulsar y soltar de nuevo, o S;
  *                                             re-engancha el servo)
@@ -100,6 +104,11 @@ unsigned long inicioEstado;    // cuando se entro al estado actual
 // Solo para el dashboard (no intervienen en la logica)
 int repsSesion = 0;            // repeticiones completas en la sesion actual
 int sesionesCompletas = 0;     // sesiones terminadas desde que se encendio
+
+// Pausa (boton INICIO o comando P durante la sesion)
+Estado estadoAntesPausa = ESPERA;   // a que estado se vuelve al reanudar
+unsigned long transcurridoAlPausar = 0;  // ms que llevaba en ese estado
+unsigned long inicioPausa = 0;
 bool sesionActiva = false;     // entre INICIO y fin / DETENER / EMERGENCIA
 const char* causaEmergencia = "";
 
@@ -137,6 +146,9 @@ void loop() {
   // ---------- 0. COMANDOS (serie o dashboard) ----------
   Comando cmd = leerComando();
   if (cmd == CMD_NINGUNO) cmd = leerComandoDashboard();
+  // El boton INICIO es una palanca: igual que el comando P.
+  // Se lee en cada vuelta para medir el antirrebote.
+  if (inicioPulsacionValida() && cmd == CMD_NINGUNO) cmd = CMD_PALANCA;
 
   // ---------- 1. SEGURIDAD ----------
   if (estado != EMERGENCIA) {
@@ -147,7 +159,8 @@ void loop() {
     } else if (emergenciaPresionada()) {
       causaEmergencia = "pulsador";
       activarEmergencia();
-    } else if (enSesion() && millis() - inicioTramo > TIMEOUT_SERIE_MS) {
+    } else if (enSesion() && estado != PAUSADO &&
+               millis() - inicioTramo > TIMEOUT_SERIE_MS) {
       mensajeTimeout();
       causaEmergencia = "timeout";
       activarEmergencia();
@@ -158,7 +171,16 @@ void loop() {
     mensajeComandoIgnorado("ya esta en EMERGENCIA");
   }
   if (cmd == CMD_CONFIG) atenderConfig();   // solo cambia algo en ESPERA
-  if (cmd == CMD_INICIO && estado != ESPERA) mensajeComandoIgnorado("INICIO solo funciona en ESPERA");
+
+  // Palanca: en sesion pausa, en PAUSADO reanuda, en ESPERA inicia
+  if (cmd == CMD_PALANCA) {
+    if (estado == PAUSADO)  cmd = CMD_INICIO;           // reanudar
+    else if (estado == ESPERA) cmd = CMD_INICIO;        // iniciar
+    else if (enSesion())    { pausarSesion(); cmd = CMD_NINGUNO; }
+    else { mensajeComandoIgnorado("la palanca no hace nada en este estado"); cmd = CMD_NINGUNO; }
+  }
+  if (cmd == CMD_INICIO && estado != ESPERA && estado != PAUSADO)
+    mensajeComandoIgnorado("INICIO solo funciona en ESPERA o PAUSADO (para pausar: P o boton INICIO)");
   if (cmd == CMD_SALIR  && estado != EMERGENCIA) mensajeComandoIgnorado("no hay emergencia activa");
 
   // ---------- 2. ESTADO ACTUAL ----------
@@ -168,18 +190,16 @@ void loop() {
       if (avanzarHaciaDestino()) terminarArranque();
       break;
 
-    case ESPERA: {
-      bool pulsado = inicioPulsacionValida();     // llamar siempre: mide el tiempo
-      if (cmd == CMD_INICIO) {
-        Serial.println(F("Comando I"));
-        pulsado = true;                           // mismas verificaciones que el boton
-      }
-      if (pulsado) {
+    case ESPERA:
+      if (cmd == CMD_INICIO) {                    // boton INICIO, comando I o P
         if      (detenerPresionado()) mensajeDetenerPulsado();     // se descarta
         else                          empezarSesion();
       }
       break;
-    }
+
+    case PAUSADO:
+      if (cmd == CMD_INICIO) reanudarSesion();    // boton INICIO, comando I o P
+      break;
 
     case FLEXIONANDO:
       if (avanzarHaciaDestino()) cambiarEstado(PAUSA_FLEXION);
@@ -283,7 +303,45 @@ void cambiarEstado(Estado nuevo) {
     case EMERGENCIA:
       prepararSalidaEmergencia();
       break;
+    case PAUSADO:
+      break;   // lo prepara pausarSesion()
   }
+}
+
+// ============================================================
+// PAUSA: el servo se queda donde esta (CON fuerza). Los tiempos
+// se congelan: al reanudar se sigue desde el mismo punto y el
+// tiempo en pausa no cuenta para el timeout ni para la sesion.
+// DETENER y EMERGENCIA siguen funcionando durante la pausa.
+// ============================================================
+void pausarSesion() {
+  estadoAntesPausa     = estado;
+  transcurridoAlPausar = millis() - inicioEstado;
+  inicioPausa          = millis();
+  mensajePausa(posicionActual);
+  cambiarEstado(PAUSADO);
+}
+
+void reanudarSesion() {
+  unsigned long enPausa = millis() - inicioPausa;
+  inicioTramo  += enPausa;   // el timeout no cuenta la pausa
+  inicioSesion += enPausa;   // el tiempo de sesion tampoco
+  mensajeReanuda();
+  estado = estadoAntesPausa;
+  switch (estado) {
+    case FLEXIONANDO:
+    case EXTENDIENDO:
+    case VOLVIENDO_A_DESCANSO:
+      // sigue hacia el mismo destino desde donde quedo, con rampa suave
+      inicioEstado = millis();
+      reanudarMovimiento();
+      break;
+    default:
+      // pausas y descanso: sigue contando desde donde iba
+      inicioEstado = millis() - transcurridoAlPausar;
+      break;
+  }
+  enviarEstadoAhora();
 }
 
 // ============================================================

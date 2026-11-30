@@ -137,6 +137,11 @@ bool avanzarHaciaDestino() {
   return false;
 }
 
+// Despues de una pausa: mismo destino, desde la posicion actual
+void reanudarMovimiento() {
+  iniciarMovimiento(destinoActual);
+}
+
 // ---------- PARA EL DASHBOARD ----------
 float codoMandadoActual()            { return codoMandado; }
 unsigned long duracionMovimientoMs() { return duracionMov; }

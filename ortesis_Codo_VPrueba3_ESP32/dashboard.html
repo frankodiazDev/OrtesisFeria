@@ -40,6 +40,7 @@ button:hover{background:var(--node)}
 button:disabled{opacity:.45;cursor:not-allowed}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button.primary:hover{filter:brightness(1.06)}
+button.warnbtn{background:var(--warn);border-color:var(--warn);color:#1d1d1d}
 button.danger{background:var(--crit);border-color:var(--crit);color:#fff}
 button.danger:hover{filter:brightness(1.06)}
 select{font:inherit;font-size:14px;padding:8px 10px;border-radius:10px;border:1px solid var(--node-line);
@@ -70,6 +71,9 @@ main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:1
 .nd.em text{fill:var(--crit)}
 .nd.em.act rect{fill:var(--crit);stroke:var(--crit);stroke-dasharray:none}
 .nd.em.act text{fill:#fff}
+.nd.pz rect{stroke-dasharray:5 4}
+.nd.pz.act rect{fill:var(--warn);stroke:var(--warn);stroke-dasharray:none}
+.nd.pz.act text{fill:#1d1d1d}
 .ed{fill:none;stroke:var(--edge);stroke-width:1.6;transition:stroke .3s}
 .ed.dash{stroke-dasharray:5 5}
 .ed.hot{stroke:var(--accent);stroke-width:3}
@@ -168,7 +172,8 @@ details{margin-top:10px} summary{cursor:pointer;color:var(--ink2);font-size:13px
         <span><i class="sw" style="background:var(--accent)"></i>Estado actual</span>
         <span><i class="sw" style="background:var(--node);border:1px solid var(--node-line)"></i>Otros estados</span>
         <span><i class="sw" style="border:1.5px dashed var(--crit)"></i>Emergencia: desde cualquier estado (pulsador, comando E o timeout)</span>
-        <span>DETENER: cualquier estado de la sesión → Espera</span>
+        <span><i class="sw" style="border:1.5px dashed var(--node-line)"></i>Pausa: desde cualquier estado de la sesión; reanuda en el mismo punto</span>
+        <span>DETENER: cualquier estado de la sesión o la pausa → Espera</span>
       </div>
     </div>
 
@@ -254,7 +259,7 @@ const ST = {
   EXTENDIENDO:{t:"Extendiendo",x:700,y:255,mov:1},
   PAUSA_EXTENSION:{t:"Pausa en extensión",x:350,y:255},
   DESCANSO:{t:"Descanso",x:565,y:165},
-  VOLVIENDO_A_DESCANSO:{t:"Volviendo a descanso",x:700,y:385,mov:1}
+  PAUSADO:{t:"Pausado",x:700,y:385,pz:1}
 };
 const W=170,H=48;
 // [desde, hasta, etiqueta, path, posicion etiqueta, clase]
@@ -268,7 +273,8 @@ const EDGES = [
   ["PAUSA_EXTENSION","DESCANSO","fin de serie","M420,231 L510,189",[470,226,"start"]],
   ["DESCANSO","FLEXIONANDO","siguiente serie","M510,141 L420,99",[470,112,"start"]],
   ["PAUSA_EXTENSION","ESPERA","fin de sesión","M265,262 C225,262 215,215 190,210",[205,252,"end"]],
-  ["VOLVIENDO_A_DESCANSO","DESCANSO","","M615,378 C592,372 590,300 600,189",null,"dash"],
+  ["SESION","PAUSADO","pausa (INICIO o P)","M685,279 L685,361",[675,322,"end"],"dash"],
+  ["PAUSADO","SESION","reanuda donde iba","M715,361 L715,279",[725,322,"start"],"dash"],
   ["EMERGENCIA","ESPERA","salir (S o pulsador)","M105,361 L105,229",[115,300,"start"]]
 ];
 const svgNS="http://www.w3.org/2000/svg";
@@ -285,9 +291,9 @@ const nodeEls={}, edgeEls={};
   }
   for(const k in ST){
     const s=ST[k];
-    const g=mk("g",{class:"nd"+(s.mov?" mov":"")+(s.em?" em":"")},gn);
+    const g=mk("g",{class:"nd"+(s.mov?" mov":"")+(s.em?" em":"")+(s.pz?" pz":"")},gn);
     mk("rect",{x:s.x-W/2,y:s.y-H/2,width:W,height:H,rx:12},g);
-    const t=mk("text",{x:s.x,y:s.y},g); t.textContent=(s.em?"⚠ ":"")+s.t;
+    const t=mk("text",{x:s.x,y:s.y},g); t.textContent=(s.em?"⚠ ":"")+(s.pz?"⏸ ":"")+s.t;
     nodeEls[k]=g;
   }
 })();
@@ -295,7 +301,8 @@ let hotEdge=null, hotTimer=null;
 function highlight(prev,cur){
   for(const k in nodeEls) nodeEls[k].classList.toggle("act",k===cur);
   if(hotEdge){hotEdge.p.classList.remove("hot");hotEdge.p.setAttribute("marker-end","url(#ah)");if(hotEdge.t)hotEdge.t.classList.remove("hot");}
-  hotEdge=edgeEls[prev+">"+cur]||null;
+  const key = cur==="PAUSADO" ? "SESION>PAUSADO" : prev==="PAUSADO"&&cur!=="ESPERA"&&cur!=="EMERGENCIA" ? "PAUSADO>SESION" : prev+">"+cur;
+  hotEdge=edgeEls[key]||null;
   if(hotEdge){hotEdge.p.classList.add("hot");hotEdge.p.setAttribute("marker-end","url(#ahh)");if(hotEdge.t)hotEdge.t.classList.add("hot");
     clearTimeout(hotTimer);const he=hotEdge;hotTimer=setTimeout(()=>{he.p.classList.remove("hot");he.p.setAttribute("marker-end","url(#ah)");if(he.t)he.t.classList.remove("hot");},2500);}
 }
@@ -322,7 +329,8 @@ setRange(5,110);
 // ---------- Presentacion ----------
 const PHASE={ARRANQUE:"Yendo a la posición inicial",ESPERA:"Esperando INICIO",FLEXIONANDO:"Doblando el codo",
   PAUSA_FLEXION:"Pausa con el codo doblado",EXTENDIENDO:"Estirando el codo",PAUSA_EXTENSION:"Pausa con el codo estirado",
-  VOLVIENDO_A_DESCANSO:"Volviendo a extensión",DESCANSO:"Descanso entre series",EMERGENCIA:"Emergencia: servo suelto"};
+  VOLVIENDO_A_DESCANSO:"Volviendo a extensión",DESCANSO:"Descanso entre series",EMERGENCIA:"Emergencia: servo suelto",
+  PAUSADO:"En pausa"};
 const CAUSA={pulsador:"Causa: pulsador de emergencia.",comando:"Causa: comando de emergencia.",timeout:"Causa: la serie superó el tiempo máximo."};
 function mmss(ms){const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
 function hhmmss(){const d=new Date();return d.toTimeString().slice(0,8);}
@@ -343,7 +351,7 @@ function render(d){
   }
   angTarget=d.a; $("ang").textContent=Math.round(d.a);
   setRange(d.ex,d.fl);
-  $("phase").textContent=PHASE[d.e]||d.e;
+  $("phase").textContent = d.e==="PAUSADO" ? "En pausa"+(ST[d.pp]?" · "+ST[d.pp].t:"") : (PHASE[d.e]||d.e);
   const showSes = d.ses || d.s>0;
   const fin = d.rs===d.ns*d.nr;
   $("tSerie").innerHTML = showSes ? `${d.s}<small> / ${d.ns}</small>` : "—";
@@ -357,7 +365,10 @@ function render(d){
   $("banner").classList.toggle("show",d.e==="EMERGENCIA");
   $("bannerCause").textContent=CAUSA[d.c]||"";
   renderCfg(d);
-  $("cI").disabled = d.e!=="ESPERA";
+  const enSes = !["ARRANQUE","ESPERA","EMERGENCIA","PAUSADO"].includes(d.e);
+  $("cI").textContent = d.e==="PAUSADO" ? "Reanudar" : enSes ? "Pausar" : "Iniciar sesión";
+  $("cI").classList.toggle("warnbtn", enSes);
+  $("cI").disabled = !(d.e==="ESPERA"||d.e==="PAUSADO"||enSes);
   $("cS").disabled = d.e!=="EMERGENCIA";
   $("cE").disabled = d.e==="EMERGENCIA";
 }
@@ -371,7 +382,7 @@ function tick(){
       $("bPhase").style.width=Math.min(100,100*te/last.de)+"%";
       $("phaseTime").textContent=(te/1000).toFixed(1)+" s de "+(last.de/1000).toFixed(1)+" s";
     } else {$("bPhase").style.width="0%";$("phaseTime").textContent=" ";}
-    if(last.ses) $("tTime").textContent=mmss(last.tt+el*k);
+    if(last.ses) $("tTime").textContent=mmss(last.tt+(last.e==="PAUSADO"?0:el*k));
     const stale = source!=="sim" && el>1500;
     $("conn").classList.toggle("stale",stale); $("conn").classList.toggle("on",!stale);
     if(stale) $("connTxt").textContent=srcName+" · sin datos";
@@ -526,8 +537,13 @@ function startSim(){
   function rep(){go("FLEXIONANDO");move(CFG.fl);}
   function endRep(){S.rs++; if(S.r<CFG.nr){S.r++;rep();} else if(S.s<CFG.ns){go("DESCANSO");} else {S.sc++;S.ses=false;go("ESPERA");}}
   sendCmd=c=>{
+    const enSes=!["ARRANQUE","ESPERA","EMERGENCIA","PAUSADO"].includes(S.e);
+    if(c==="P"&&S.e==="ESPERA") c="I";
+    if(c==="P"&&enSes){S.pp=S.e;S.pTe=S.clock-S.tState;S.pClock=S.clock;go("PAUSADO");raw("|| PAUSA");return;}
+    if((c==="P"||c==="I")&&S.e==="PAUSADO"){const d=S.clock-S.pClock;S.tSes+=d;raw(">> Reanudando");
+      if(["FLEXIONANDO","EXTENDIENDO"].includes(S.pp)){go(S.pp);move(S.to);} else {S.e=S.pp;S.tState=S.clock-S.pTe;} S.pp="";return;}
     if(c==="I"&&S.e==="ESPERA"){S.ses=true;S.s=1;S.r=1;S.rs=0;S.c="";S.tSes=S.clock;raw("*** INICIANDO ***");rep();}
-    else if(c==="E"&&S.e!=="EMERGENCIA"){S.c="comando";S.ses=false;go("EMERGENCIA");raw("!! PARADA EMERGENCIA !!");}
+    else if(c==="E"&&S.e!=="EMERGENCIA"){S.c="comando";S.ses=false;S.pp="";go("EMERGENCIA");raw("!! PARADA EMERGENCIA !!");}
     else if(c==="S"&&S.e==="EMERGENCIA"){go("ESPERA");raw("Emergencia liberada.");}
   };
   sendConfig=l=>simConfig(l,S.e);
@@ -552,14 +568,14 @@ function startSim(){
     else if(S.e==="DESCANSO"&&te>=CFG.pSer){S.s++;S.r=1;rep();}
     const de={ARRANQUE:S.dur,FLEXIONANDO:S.dur,EXTENDIENDO:S.dur,VOLVIENDO_A_DESCANSO:S.dur,PAUSA_FLEXION:CFG.pFlex,PAUSA_EXTENSION:CFG.pExt,DESCANSO:CFG.pSer}[S.e]||0;
     render({e:S.e,a:S.a,s:S.s,ns:CFG.ns,r:S.r,nr:CFG.nr,rs:S.rs,sc:S.sc,ses:S.ses?1:0,te:S.clock-S.tState,de,
-      tt:S.ses?S.clock-S.tSes:0,c:S.c,ex:CFG.ex,fl:CFG.fl,t:S.clock,
+      tt:S.ses?(S.e==="PAUSADO"?S.pClock:S.clock)-S.tSes:0,c:S.c,ex:CFG.ex,fl:CFG.fl,t:S.clock,pp:S.pp||"",
       pf:CFG.pFlex,pe:CFG.pExt,pd:CFG.pSer,mg:CFG.msGrado,md:simModo(),lmin:LIM.min,lmax:LIM.max,cm:simMsg.cm,cn:simMsg.cn});
   },100);
 }
 $("btnSim").onclick=()=>{ if(source==="usb"){alert("Ya hay una conexión USB. Recarga la página para cambiar a simulación.");return;} startSim(); };
 $("simSpeed").onchange=e=>{sim.speed=+e.target.value;};
 
-$("cI").onclick=()=>sendCmd("I");
+$("cI").onclick=()=>sendCmd("P");   // palanca: inicia / pausa / reanuda
 $("cS").onclick=()=>sendCmd("S");
 $("cE").onclick=()=>sendCmd("E");
 ["cI","cS","cE","cfgApply","cfgFeria","cfgNormal"].forEach(id=>$(id).disabled=true);
