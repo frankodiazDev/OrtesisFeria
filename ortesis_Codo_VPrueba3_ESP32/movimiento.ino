@@ -118,7 +118,7 @@ void iniciarMovimiento(int destino) {
   destinoActual = destino;
   origenMov     = codoMandado;     // desde donde quedo realmente (puede ser fraccion)
   inicioMov     = millis();
-  duracionMov   = (unsigned long)(fabsf(destino - origenMov) * DELAY_POR_GRADO);
+  duracionMov   = (unsigned long)(fabsf(destino - origenMov) * aj.msGrado);
 }
 
 // Devuelve true cuando ya llego al destino. Llamar en cada vuelta.

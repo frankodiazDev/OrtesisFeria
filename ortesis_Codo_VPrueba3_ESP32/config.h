@@ -2,7 +2,13 @@
 // CONFIGURACION - lo unico que se ajusta para cada paciente
 // o al recalibrar. Todo en ANGULO DE CODO:
 //   0°   = codo estirado (extension)
-//   100° = codo doblado  (flexion)
+//   110° = codo doblado  (flexion)
+//
+// Angulos, series, repeticiones, pausas y velocidad se pueden
+// cambiar EN TIEMPO REAL (dashboard o monitor serie) y quedan
+// guardados en la ESP32. Los valores de este archivo son los
+// "Valores normales". Los LIMITES DE SEGURIDAD no se cambian en
+// tiempo real: solo aqui.
 // ============================================================
 #pragma once
 
@@ -39,18 +45,26 @@ const unsigned long PAUSA_ENTRE_SERIES = 60000;  // descanso, codo ESTIRADO
 // ---------- VELOCIDAD ----------
 const unsigned long DELAY_POR_GRADO = 10;  // ms por grado EN PROMEDIO (105° = 1,05 s)
 
+// ---------- MODO FERIA ----------
+// Igual que los valores normales, pero con descanso corto entre
+// series. 1 = al cargar el programa (o si no hay ajustes guardados)
+// arranca en modo feria. 0 = arranca con los valores normales.
+#define MODO_FERIA 1
+const unsigned long PAUSA_ENTRE_SERIES_FERIA = 10000;   // 10 s
+
 // ---------- TIEMPO MAXIMO POR SERIE (y por descanso) ----------
 const unsigned long TIMEOUT_SERIE_MS = 300000;  // 5 min
 
 // ---------- DASHBOARD ----------
-// Cada cuanto se envia el estado (linea que empieza con @ en el
-// monitor serie). El dashboard por USB la lee; el monitor la muestra.
+// Cada cuanto se envia el estado (linea que empieza con @).
+// Por USB solo se envia si el dashboard lo pide (comando @1), asi
+// el monitor serie queda limpio. @0 lo apaga.
 const unsigned long PERIODO_ESTADO_MS = 200;
 // 1 = la ESP32 crea su propia red WiFi y entrega el dashboard en
 //     http://192.168.4.1 (sirve para celular, sin WiFi de la feria)
 // 0 = sin WiFi (el dashboard funciona igual por USB)
 // Si el WiFi da problemas: poner 0 y volver a cargar.
-#define USAR_WIFI 0
+#define USAR_WIFI 1
 #define WIFI_NOMBRE "Ortesis-Demo"
 #define WIFI_CLAVE  "ortesis2026"     // minimo 8 caracteres
 

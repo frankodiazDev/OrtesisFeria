@@ -13,30 +13,32 @@ void mostrarConfiguracion() {
   else                     Serial.println(F("EXTENSION primero"));
 
   Serial.print(F("Codo: "));
-  Serial.print(ANGULO_EXTENSION);
+  Serial.print(aj.extension);
   Serial.print(F("-"));
-  Serial.print(ANGULO_FLEXION);
+  Serial.print(aj.flexion);
   Serial.print(F("  (servo "));
-  Serial.print(codoAServo(ANGULO_EXTENSION));
+  Serial.print(codoAServo(aj.extension));
   Serial.print(F("-"));
-  Serial.print(codoAServo(ANGULO_FLEXION));
+  Serial.print(codoAServo(aj.flexion));
   Serial.println(F(")"));
 
   Serial.print(F("Ejercicio: "));
-  Serial.print(NUMERO_SERIES);
+  Serial.print(aj.series);
   Serial.print(F(" series x "));
-  Serial.print(NUMERO_REPETICIONES);
+  Serial.print(aj.reps);
   Serial.println(F(" rep"));
 
   Serial.print(F("Pausas: F="));
-  Serial.print(PAUSA_EN_FLEXION / 1000.0, 1);
+  Serial.print(aj.pFlex / 1000.0, 1);
   Serial.print(F("s E="));
-  Serial.print(PAUSA_EN_EXTENSION / 1000.0, 1);
+  Serial.print(aj.pExt / 1000.0, 1);
   Serial.print(F("s Desc="));
-  Serial.print(PAUSA_ENTRE_SERIES / 1000.0, 1);
+  Serial.print(aj.descanso / 1000.0, 1);
   Serial.println(F("s"));
 
-  unsigned long totalSeg = DURACION_SESION_MS / 1000;
+  Serial.print(F("Modo: "));
+  Serial.println(nombreModo());
+  unsigned long totalSeg = duracionSesionMs(aj) / 1000;
   Serial.print(F("Duracion aprox: "));
   Serial.print(totalSeg / 60);
   Serial.print(F(" min "));
@@ -71,7 +73,7 @@ void mensajeSerie() {
   Serial.print(F("=== SERIE "));
   Serial.print(serieActual);
   Serial.print(F("/"));
-  Serial.print(NUMERO_SERIES);
+  Serial.print(aj.series);
   Serial.println(F(" ==="));
 }
 
@@ -79,12 +81,12 @@ void mensajeRepeticion() {
   Serial.print(F("Rep "));
   Serial.print(repActual);
   Serial.print(F("/"));
-  Serial.println(NUMERO_REPETICIONES);
+  Serial.println(aj.reps);
 }
 
 void mensajeDescanso() {
   Serial.print(F("--- Descanso "));
-  Serial.print(PAUSA_ENTRE_SERIES / 1000);
+  Serial.print(aj.descanso / 1000);
   Serial.println(F(" s ---"));
 }
 

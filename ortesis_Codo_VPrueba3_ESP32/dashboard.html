@@ -101,6 +101,21 @@ main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:1
 .ctrls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ctrls button{padding:13px 10px;font-size:15px}
 .ctrls .wide{grid-column:1/-1}
+/* configuracion */
+.cfghead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.cfghead h2{margin:0}
+.badge{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent);letter-spacing:.03em}
+.cfg{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+.cfg label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ink2);font-weight:600}
+.cfg input{font:inherit;font-size:15px;padding:8px 10px;border-radius:10px;border:1px solid var(--node-line);
+  background:var(--card);color:var(--ink);width:100%;font-variant-numeric:tabular-nums}
+.cfg input:focus{outline:2px solid var(--accent);outline-offset:0;border-color:var(--accent)}
+.cfg input.chg{border-color:var(--accent);background:var(--accent-soft)}
+.cfg input:disabled{opacity:.55}
+.cfgbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.cfgbtns .wide{grid-column:1/-1}
+#cfgMsg{min-height:1.4em;font-size:13px;margin-top:10px;font-weight:600}
+#cfgMsg.ok{color:var(--good-text)} #cfgMsg.err{color:var(--crit)}
 /* log */
 #log{list-style:none;margin:0;padding:0;max-height:260px;overflow:auto;font-size:13.5px}
 #log li{display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
@@ -196,6 +211,27 @@ details{margin-top:10px} summary{cursor:pointer;color:var(--ink2);font-size:13px
         <button class="danger wide" id="cE">EMERGENCIA</button>
       </div>
       <div class="note">El pulsador físico de emergencia sigue siendo la protección principal.</div>
+    </div>
+
+    <div class="card">
+      <div class="cfghead"><h2>Configuración</h2><span class="badge" id="modo">—</span></div>
+      <div class="cfg" id="cfgForm">
+        <label>Series<input id="fSeries" type="number" min="1" max="10" step="1" inputmode="numeric"></label>
+        <label>Repeticiones por serie<input id="fReps" type="number" min="1" max="50" step="1" inputmode="numeric"></label>
+        <label>Extensión (°)<input id="fExt" type="number" step="1" inputmode="numeric"></label>
+        <label>Flexión (°)<input id="fFlex" type="number" step="1" inputmode="numeric"></label>
+        <label>Pausa en flexión (s)<input id="fPf" type="number" min="0" max="30" step="0.1" inputmode="decimal"></label>
+        <label>Pausa en extensión (s)<input id="fPe" type="number" min="0" max="30" step="0.1" inputmode="decimal"></label>
+        <label>Descanso entre series (s)<input id="fPd" type="number" min="1" max="299" step="1" inputmode="decimal"></label>
+        <label>Velocidad (ms por grado)<input id="fMg" type="number" min="3" max="50" step="1" inputmode="numeric" title="Más bajo = más rápido"></label>
+      </div>
+      <div class="cfgbtns">
+        <button class="primary wide" id="cfgApply">Aplicar cambios</button>
+        <button id="cfgFeria">Modo feria (descanso 10 s)</button>
+        <button id="cfgNormal">Valores normales</button>
+      </div>
+      <div id="cfgMsg" role="status"></div>
+      <div class="note"><span id="cfgDur"></span> Solo se puede cambiar en Espera. Queda guardado en la órtesis. Velocidad: más bajo = más rápido.</div>
     </div>
 
     <div class="card">
@@ -320,6 +356,7 @@ function render(d){
   if(d.ses) $("tTime").textContent=mmss(d.tt);
   $("banner").classList.toggle("show",d.e==="EMERGENCIA");
   $("bannerCause").textContent=CAUSA[d.c]||"";
+  renderCfg(d);
   $("cI").disabled = d.e!=="ESPERA";
   $("cS").disabled = d.e!=="EMERGENCIA";
   $("cE").disabled = d.e==="EMERGENCIA";
@@ -361,6 +398,12 @@ $("btnUsb").onclick=async()=>{
     log("Puerto USB abierto (la ESP32 puede reiniciarse al conectar)");
     const enc=new TextEncoderStream(); enc.readable.pipeTo(port.writable); writer=enc.writable.getWriter();
     sendCmd=c=>writer.write(c+"\n");
+    sendConfig=l=>writer.write(l+"\n");
+    // pedir el estado (la ESP32 no lo envia hasta recibir @1; se repite
+    // si se reinicia al conectar)
+    lastRecv=0;
+    const pedir=setInterval(()=>{ if(source!=="usb"){clearInterval(pedir);return;}
+      if(performance.now()-lastRecv>1500) writer.write("@1\n").catch(()=>{}); },1000);
     const reader=port.readable.pipeThrough(new TextDecoderStream()).getReader();
     let buf="";
     for(;;){
@@ -386,6 +429,7 @@ function startWifi(){
   setSource("wifi","WiFi · ESP32");
   $("btnUsb").hidden=true;
   sendCmd=c=>fetch("/cmd?c="+c).catch(()=>{});
+  sendConfig=l=>fetch("/config?l="+encodeURIComponent(l)).then(r=>{if(!r.ok)cfgMsg("Ajuste no válido",false);}).catch(()=>cfgMsg("Sin conexión con la órtesis",false));
   const poll=async()=>{
     try{const r=await fetch("/estado",{cache:"no-store"}); if(r.ok) render(await r.json());}catch(e){}
     if(source==="wifi") setTimeout(poll,250);
@@ -393,9 +437,86 @@ function startWifi(){
   poll();
 }
 
+// ---------- Configuracion ----------
+// [id del input, clave del firmware, campo del JSON, factor JSON->input]
+const CF=[["fSeries","series","ns",1],["fReps","reps","nr",1],["fExt","extension","ex",1],["fFlex","flexion","fl",1],
+  ["fPf","pflex","pf",1000],["fPe","pext","pe",1000],["fPd","descanso","pd",1000],["fMg","velocidad","mg",1]];
+const MODO={FERIA:"Modo feria",NORMAL:"Valores normales",PERSONALIZADO:"Personalizado"};
+let cfgDirty=false, lastCn=null, cfgLast=null, sendConfig=()=>{};
+function fmt(v){return String(+(+v).toFixed(2));}
+CF.forEach(([id])=>$(id).addEventListener("input",()=>{cfgDirty=true;$(id).classList.add("chg");}));
+function cfgMsg(t,ok){const m=$("cfgMsg");m.textContent=t;m.className=ok?"ok":"err";}
+function renderCfg(d){
+  if(d.pf===undefined) return;
+  cfgLast=d;
+  if(!cfgDirty) CF.forEach(([id,,k,f])=>{const el=$(id); if(document.activeElement!==el){el.value=fmt(d[k]/f);el.classList.remove("chg");}});
+  $("fExt").min=d.lmin; $("fExt").max=d.lmax; $("fFlex").min=d.lmin; $("fFlex").max=d.lmax;
+  $("modo").textContent=MODO[d.md]||d.md;
+  const espera=d.e==="ESPERA";
+  CF.forEach(([id])=>$(id).disabled=!espera);
+  ["cfgApply","cfgFeria","cfgNormal"].forEach(id=>$(id).disabled=!espera);
+  const serie=(2*(d.fl-d.ex)*d.mg+d.pf+d.pe)*d.nr, ses=serie*d.ns+d.pd*(d.ns-1);
+  $("cfgDur").textContent="Sesión aprox. "+mmss(ses)+".";
+  if(d.cn!==lastCn){
+    if(lastCn!==null && d.cm){ const ok=d.cm.startsWith("guardado"); cfgMsg(ok?"Guardado en la órtesis ("+(MODO[d.md]||d.md)+")":d.cm,ok);
+      if(ok){cfgDirty=false;} }
+    lastCn=d.cn;
+  }
+}
+$("cfgApply").onclick=()=>{
+  if(!cfgLast) return;
+  const parts=[];
+  for(const [id,key,k,f] of CF){
+    const v=$(id).value.trim();
+    if(v===""||isNaN(+v)){cfgMsg("Revisa el campo: "+$(id).parentElement.firstChild.textContent.trim(),false);return;}
+    if(Math.abs(+v-cfgLast[k]/f)>1e-6) parts.push(key+"="+fmt(v));
+  }
+  if(!parts.length){cfgMsg("No hay cambios",true);cfgDirty=false;return;}
+  cfgMsg("Enviando…",true); sendConfig(parts.join(";"));
+};
+$("cfgFeria").onclick=()=>{cfgDirty=false;cfgMsg("Enviando…",true);sendConfig("FERIA");};
+$("cfgNormal").onclick=()=>{cfgDirty=false;cfgMsg("Enviando…",true);sendConfig("NORMAL");};
+
 // Simulacion (misma logica que el firmware, valores de config.h)
 const sim={speed:1,timer:null};
-const CFG={ns:2,nr:15,ex:5,fl:110,pFlex:100,pExt:5000,pSer:60000,msGrado:10};
+const NORMAL={ns:2,nr:15,ex:5,fl:110,pFlex:100,pExt:5000,pSer:60000,msGrado:10};
+const FERIA=Object.assign({},NORMAL,{pSer:10000});
+const LIM={min:0,max:110,timeout:300000};
+let CFG=Object.assign({},FERIA), simMsg={cm:"",cn:0};
+function simModo(){const eq=o=>Object.keys(o).every(k=>o[k]===CFG[k]);return eq(FERIA)?"FERIA":eq(NORMAL)?"NORMAL":"PERSONALIZADO";}
+function simValidar(c){
+  if(c.ns<1||c.ns>10) return "series debe estar entre 1 y 10";
+  if(c.nr<1||c.nr>50) return "reps debe estar entre 1 y 50";
+  if(c.ex<LIM.min) return "extension bajo el limite de seguridad";
+  if(c.fl>LIM.max) return "flexion sobre el limite de seguridad";
+  if(c.fl-c.ex<10) return "flexion debe superar a extension en 10 grados o mas";
+  if(c.pFlex>30000||c.pExt>30000) return "las pausas deben ser de 0 a 30 s";
+  if(c.pSer<1000||c.pSer>=LIM.timeout) return "descanso fuera de rango";
+  if(c.msGrado<3||c.msGrado>50) return "velocidad debe estar entre 3 y 50 ms por grado";
+  const serie=(2*(c.fl-c.ex)*c.msGrado+c.pFlex+c.pExt)*c.nr;
+  if(serie*1.1>=LIM.timeout) return "la serie duraria mas que el tiempo maximo (5 min)";
+  return "";
+}
+function simConfig(line,estado){
+  const msg=t=>{simMsg.cm=t;simMsg.cn++;raw("Ajustes: "+t);};
+  if(estado!=="ESPERA") return msg("solo se puede cambiar en ESPERA");
+  const L=line.toUpperCase().replace(/\s/g,"");
+  let n;
+  if(L==="FERIA") n=Object.assign({},FERIA);
+  else if(L==="NORMAL") n=Object.assign({},NORMAL);
+  else {
+    n=Object.assign({},CFG);
+    const map={SERIES:["ns",1],REPS:["nr",1],EXTENSION:["ex",1],FLEXION:["fl",1],PFLEX:["pFlex",1000],PEXT:["pExt",1000],DESCANSO:["pSer",1000],VELOCIDAD:["msGrado",1]};
+    for(const par of L.split(";").filter(Boolean)){
+      const [k,v]=par.split("="); const m=map[k]; const x=+String(v).replace(",",".");
+      if(!m) return msg(k+": clave desconocida. No se cambio nada");
+      if(v===undefined||isNaN(x)||x<0) return msg(k+": valor no numerico. No se cambio nada");
+      n[m[0]]=Math.round(x*m[1]);
+    }
+  }
+  const e=simValidar(n); if(e) return msg(e+". No se cambio nada");
+  CFG=n; msg("guardado (modo "+simModo()+")");
+}
 function stopSim(){if(sim.timer){clearInterval(sim.timer);sim.timer=null;} $("simSpeed").hidden=true;}
 function startSim(){
   stopSim(); source=null; prevState=null;
@@ -409,6 +530,7 @@ function startSim(){
     else if(c==="E"&&S.e!=="EMERGENCIA"){S.c="comando";S.ses=false;go("EMERGENCIA");raw("!! PARADA EMERGENCIA !!");}
     else if(c==="S"&&S.e==="EMERGENCIA"){go("ESPERA");raw("Emergencia liberada.");}
   };
+  sendConfig=l=>simConfig(l,S.e);
   setSource("sim","Simulación (sin hardware)");
   $("simSpeed").hidden=false;
   move(CFG.ex); go("ARRANQUE"); S.a=40; S.from=40;
@@ -430,7 +552,8 @@ function startSim(){
     else if(S.e==="DESCANSO"&&te>=CFG.pSer){S.s++;S.r=1;rep();}
     const de={ARRANQUE:S.dur,FLEXIONANDO:S.dur,EXTENDIENDO:S.dur,VOLVIENDO_A_DESCANSO:S.dur,PAUSA_FLEXION:CFG.pFlex,PAUSA_EXTENSION:CFG.pExt,DESCANSO:CFG.pSer}[S.e]||0;
     render({e:S.e,a:S.a,s:S.s,ns:CFG.ns,r:S.r,nr:CFG.nr,rs:S.rs,sc:S.sc,ses:S.ses?1:0,te:S.clock-S.tState,de,
-      tt:S.ses?S.clock-S.tSes:0,c:S.c,ex:CFG.ex,fl:CFG.fl,t:S.clock});
+      tt:S.ses?S.clock-S.tSes:0,c:S.c,ex:CFG.ex,fl:CFG.fl,t:S.clock,
+      pf:CFG.pFlex,pe:CFG.pExt,pd:CFG.pSer,mg:CFG.msGrado,md:simModo(),lmin:LIM.min,lmax:LIM.max,cm:simMsg.cm,cn:simMsg.cn});
   },100);
 }
 $("btnSim").onclick=()=>{ if(source==="usb"){alert("Ya hay una conexión USB. Recarga la página para cambiar a simulación.");return;} startSim(); };
@@ -439,7 +562,7 @@ $("simSpeed").onchange=e=>{sim.speed=+e.target.value;};
 $("cI").onclick=()=>sendCmd("I");
 $("cS").onclick=()=>sendCmd("S");
 $("cE").onclick=()=>sendCmd("E");
-["cI","cS","cE"].forEach(id=>$(id).disabled=true);
+["cI","cS","cE","cfgApply","cfgFeria","cfgNormal"].forEach(id=>$(id).disabled=true);
 
 // Servida desde la ESP32 -> WiFi automatico
 if(location.protocol.startsWith("http") && /^192\.168\.4\.1$/.test(location.hostname)) startWifi();

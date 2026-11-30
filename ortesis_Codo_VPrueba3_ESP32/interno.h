@@ -25,7 +25,20 @@ enum Comando {
   CMD_NINGUNO,
   CMD_INICIO,       // I
   CMD_SALIR,        // S: salir de EMERGENCIA
-  CMD_EMERGENCIA    // E
+  CMD_EMERGENCIA,   // E
+  CMD_CONFIG        // clave=valor, FERIA, NORMAL, AJUSTES (ver ajustes.ino)
+};
+
+// Ajustes que se pueden cambiar en tiempo real (ver ajustes.ino)
+struct Ajustes {
+  int series;               // 1..10
+  int reps;                 // 1..50 por serie
+  int extension;            // angulo de codo estirado
+  int flexion;              // angulo de codo doblado
+  unsigned long pFlex;      // ms de pausa con el codo doblado
+  unsigned long pExt;       // ms de pausa con el codo estirado
+  unsigned long descanso;   // ms de descanso entre series
+  unsigned long msGrado;    // ms por grado en promedio (velocidad)
 };
 
 // Tiempo que una entrada debe mantenerse estable para contar:
@@ -69,6 +82,14 @@ static_assert(DURACION_SERIE_MS + DURACION_SERIE_MS / 10 < TIMEOUT_SERIE_MS,
               "Una serie dura mas que TIMEOUT_SERIE_MS: baja repeticiones/pausas o sube el timeout");
 static_assert(PAUSA_ENTRE_SERIES < TIMEOUT_SERIE_MS,
               "PAUSA_ENTRE_SERIES debe ser menor que TIMEOUT_SERIE_MS");
+static_assert(PAUSA_ENTRE_SERIES_FERIA >= 1000 && PAUSA_ENTRE_SERIES_FERIA < TIMEOUT_SERIE_MS,
+              "PAUSA_ENTRE_SERIES_FERIA fuera de rango");
+static_assert(ANGULO_FLEXION - ANGULO_EXTENSION >= 10,
+              "Flexion y extension deben estar separadas al menos 10 grados");
+static_assert(NUMERO_SERIES <= 10 && NUMERO_REPETICIONES <= 50 &&
+              DELAY_POR_GRADO >= 3 && DELAY_POR_GRADO <= 50 &&
+              PAUSA_EN_FLEXION <= 30000 && PAUSA_EN_EXTENSION <= 30000,
+              "Valores normales fuera de los rangos que acepta el ajuste en tiempo real");
 
 // ---------- CHEQUEOS DE PINES (ESP32 clasico) ----------
 constexpr bool pinProhibido(int p) {

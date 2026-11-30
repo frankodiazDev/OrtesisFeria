@@ -41,7 +41,8 @@
  *   config.h               parametros ajustables  <-- se edita aqui
  *   interno.h              lista de estados, calculos y chequeos
  *   movimiento.ino         PWM del servo (LEDC) y avance grado a grado
- *   comandos.ino           comandos por monitor serie (I, S, E)
+ *   ajustes.ino            ajustes en tiempo real (series, angulos, pausas...)
+ *   comandos.ino           comandos por monitor serie (I, S, E, ajustes)
  *   dashboard.ino          estado en JSON para el dashboard (y WiFi opcional)
  *   dashboard_html.h       pagina del dashboard (se genera desde dashboard.html)
  *   entradas.ino           lectura de los tres botones
@@ -88,8 +89,9 @@
 Estado estado = ARRANQUE;
 
 int posicionActual;            // angulo de codo MANDADO (no se mide el real)
-int serieActual;               // 1 .. NUMERO_SERIES
-int repActual;                 // 1 .. NUMERO_REPETICIONES
+Ajustes aj;                    // ajustes en uso (ver ajustes.ino)
+int serieActual;               // 1 .. aj.series
+int repActual;                 // 1 .. aj.reps
 
 unsigned long inicioSesion;    // para informar el tiempo total
 unsigned long inicioTramo;     // para el timeout (serie o descanso)
@@ -114,11 +116,12 @@ void setup() {
 
   // PWM listo pero al 0 %: el servo no recibe pulsos todavia
   if (!servoIniciarPwm()) Serial.println(F("!! No se pudo iniciar el PWM del servo !!"));
+  cargarAjustes();   // ultimos ajustes guardados, o los de config.h
 
   // Sin feedback no se sabe donde esta el codo: el primer pulso es
   // extension y el servo va directo ahi (sin rampa). Al menos no
   // pasa por 90°.
-  posicionActual = ANGULO_EXTENSION;
+  posicionActual = aj.extension;
   mensajeArranqueSinFeedback();
   servoConectar(posicionActual);
   delay(800);
@@ -154,6 +157,7 @@ void loop() {
   } else if (cmd == CMD_EMERGENCIA) {
     mensajeComandoIgnorado("ya esta en EMERGENCIA");
   }
+  if (cmd == CMD_CONFIG) atenderConfig();   // solo cambia algo en ESPERA
   if (cmd == CMD_INICIO && estado != ESPERA) mensajeComandoIgnorado("INICIO solo funciona en ESPERA");
   if (cmd == CMD_SALIR  && estado != EMERGENCIA) mensajeComandoIgnorado("no hay emergencia activa");
 
@@ -182,7 +186,7 @@ void loop() {
       break;
 
     case PAUSA_FLEXION:
-      if (millis() - inicioEstado >= PAUSA_EN_FLEXION) {
+      if (millis() - inicioEstado >= aj.pFlex) {
         if (INICIAR_CON_FLEXION) cambiarEstado(EXTENDIENDO);
         else                     terminarRepeticion();
       }
@@ -193,7 +197,7 @@ void loop() {
       break;
 
     case PAUSA_EXTENSION:
-      if (millis() - inicioEstado >= PAUSA_EN_EXTENSION) {
+      if (millis() - inicioEstado >= aj.pExt) {
         if (INICIAR_CON_FLEXION) terminarRepeticion();
         else                     cambiarEstado(FLEXIONANDO);
       }
@@ -204,7 +208,7 @@ void loop() {
       break;
 
     case DESCANSO:
-      if (millis() - inicioEstado >= PAUSA_ENTRE_SERIES) {
+      if (millis() - inicioEstado >= aj.descanso) {
         serieActual++;
         empezarSerie();
       }
@@ -245,7 +249,7 @@ void cambiarEstado(Estado nuevo) {
 
   switch (nuevo) {
     case ARRANQUE: {
-      int posInicial = INICIAR_CON_FLEXION ? ANGULO_EXTENSION : ANGULO_FLEXION;
+      int posInicial = INICIAR_CON_FLEXION ? aj.extension : aj.flexion;
       if (posInicial != posicionActual) mensajeSoftStart(posicionActual, posInicial);
       iniciarMovimiento(posInicial);
       break;
@@ -255,7 +259,7 @@ void cambiarEstado(Estado nuevo) {
       break;
     case FLEXIONANDO:
       Serial.println(F(" [1] Flexion"));
-      iniciarMovimiento(ANGULO_FLEXION);
+      iniciarMovimiento(aj.flexion);
       break;
     case PAUSA_FLEXION:
       Serial.print(F(" [P] Pausa flex"));
@@ -263,7 +267,7 @@ void cambiarEstado(Estado nuevo) {
       break;
     case EXTENDIENDO:
       Serial.println(F(" [2] Extension"));
-      iniciarMovimiento(ANGULO_EXTENSION);
+      iniciarMovimiento(aj.extension);
       break;
     case PAUSA_EXTENSION:
       Serial.print(F(" [P] Pausa ext"));
@@ -271,7 +275,7 @@ void cambiarEstado(Estado nuevo) {
       break;
     case VOLVIENDO_A_DESCANSO:
       Serial.println(F(" [2] Extension (descanso)"));
-      iniciarMovimiento(ANGULO_EXTENSION);
+      iniciarMovimiento(aj.extension);
       break;
     case DESCANSO:
       mensajeDescanso();
@@ -286,7 +290,7 @@ void cambiarEstado(Estado nuevo) {
 // SECUENCIA DE LA SESION: sesion > series > repeticiones
 // ============================================================
 void terminarArranque() {
-  if (posicionActual != ANGULO_EXTENSION) Serial.println(F("Listo."));  // hubo soft-start
+  if (posicionActual != aj.extension) Serial.println(F("Listo."));  // hubo soft-start
   mostrarConfiguracion();
   if (inicioPresionado()) mensajeInicioPulsadoAlEncender();
   cambiarEstado(ESPERA);
@@ -318,10 +322,10 @@ void empezarRepeticion() {
 void terminarRepeticion() {
   Serial.println(F(" OK"));
   repsSesion++;
-  if (repActual < NUMERO_REPETICIONES) {
+  if (repActual < aj.reps) {
     repActual++;
     empezarRepeticion();
-  } else if (serieActual < NUMERO_SERIES) {
+  } else if (serieActual < aj.series) {
     empezarDescanso();
   } else {
     terminarSesion();
@@ -331,7 +335,7 @@ void terminarRepeticion() {
 void empezarDescanso() {
   inicioTramo = millis();   // el descanso tiene su propio timeout
   // Se descansa con el codo ESTIRADO
-  if (posicionActual != ANGULO_EXTENSION) cambiarEstado(VOLVIENDO_A_DESCANSO);
+  if (posicionActual != aj.extension) cambiarEstado(VOLVIENDO_A_DESCANSO);
   else                                    cambiarEstado(DESCANSO);
 }
 
