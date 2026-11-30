@@ -64,7 +64,7 @@ int armarEstadoJson(char* buf, size_t largo) {
     "\"rs\":%d,\"sc\":%d,\"ses\":%d,\"te\":%lu,\"de\":%lu,\"tt\":%lu,"
     "\"c\":\"%s\",\"ex\":%d,\"fl\":%d,\"t\":%lu,"
     "\"pf\":%lu,\"pe\":%lu,\"pd\":%lu,\"mg\":%lu,\"md\":\"%s\","
-    "\"lmin\":%d,\"lmax\":%d,\"cm\":\"%s\",\"cn\":%u,\"pp\":\"%s\"}",
+    "\"lmin\":%d,\"lmax\":%d,\"cm\":\"%s\",\"cn\":%u,\"pp\":\"%s\",\"o\":%.1f,\"d\":%d}",
     nombreEstado(estado), codoMandadoActual(),
     serieActual, aj.series, repActual, aj.reps,
     repsSesion, sesionesCompletas, sesionActiva ? 1 : 0,
@@ -73,11 +73,12 @@ int armarEstadoJson(char* buf, size_t largo) {
     causaEmergencia, aj.extension, aj.flexion, ahora,
     aj.pFlex, aj.pExt, aj.descanso, aj.msGrado, nombreModo(),
     ANGULO_MINIMO_SEGURO, ANGULO_MAXIMO_SEGURO, mensajeConfig, numeroMensajeConfig,
-    estado == PAUSADO ? nombreEstado(estadoAntesPausa) : "");
+    estado == PAUSADO ? nombreEstado(estadoAntesPausa) : "",
+    origenMovimiento(), destinoMovimiento());
 }
 
 void imprimirEstado() {
-  char buf[512];
+  char buf[640];
   armarEstadoJson(buf, sizeof(buf));
   Serial.print('@');
   Serial.println(buf);
@@ -106,7 +107,7 @@ void paginaInicio() {
 }
 
 void paginaEstado() {
-  char buf[512];
+  char buf[640];
   armarEstadoJson(buf, sizeof(buf));
   servidor.sendHeader("Cache-Control", "no-store");
   servidor.send(200, "application/json", buf);

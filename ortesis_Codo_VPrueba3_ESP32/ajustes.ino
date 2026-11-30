@@ -18,7 +18,10 @@
 
 #include <Preferences.h>
 
-const uint8_t VERSION_AJUSTES = 1;
+// Subir este numero descarta los ajustes guardados en la ESP32 (por
+// ejemplo, al cambiar los valores normales de config.h).
+// v2: extension normal pasa de 5 a 0 grados.
+const uint8_t VERSION_AJUSTES = 2;
 
 char lineaConfig[96];               // linea pendiente de aplicar
 char mensajeConfig[96] = "";        // ultimo resultado (para el dashboard)

@@ -145,3 +145,5 @@ void reanudarMovimiento() {
 // ---------- PARA EL DASHBOARD ----------
 float codoMandadoActual()            { return codoMandado; }
 unsigned long duracionMovimientoMs() { return duracionMov; }
+float origenMovimiento()             { return origenMov; }
+int destinoMovimiento()              { return destinoActual; }

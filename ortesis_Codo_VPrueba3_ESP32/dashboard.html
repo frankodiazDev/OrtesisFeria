@@ -317,14 +317,27 @@ function setRange(ex,fl){
 let angShown=null, angTarget=null;
 function animArm(){
   if(angTarget!==null){
-    angShown = angShown===null ? angTarget : angShown+(angTarget-angShown)*0.25;
+    // el objetivo ya sigue la curva real del movimiento: solo se suaviza el ruido de red
+    angShown = angShown===null ? angTarget : angShown+(angTarget-angShown)*0.5;
     const [x,y]=polar(angShown,FORE);
     const l=$("fore").firstElementChild; l.setAttribute("x2",x.toFixed(1)); l.setAttribute("y2",y.toFixed(1));
   }
   requestAnimationFrame(animArm);
 }
 requestAnimationFrame(animArm);
-setRange(5,110);
+setRange(0,110);
+// Angulo en este instante. Durante un movimiento se calcula con la
+// misma curva que usa el firmware (origen, destino, duracion y tiempo
+// transcurrido), asi el numero y el brazo avanzan suave aunque los
+// datos lleguen cada 0,2 s.
+const MOVING=["ARRANQUE","FLEXIONANDO","EXTENDIENDO","VOLVIENDO_A_DESCANSO"];
+function anguloAhora(d,te){
+  if(MOVING.includes(d.e) && d.de>0 && d.o!==undefined && d.d!==undefined){
+    const u=Math.max(0,Math.min(1,te/d.de)), c=u*u*(3-2*u);
+    return d.o+(d.d-d.o)*c;
+  }
+  return d.a;
+}
 
 // ---------- Presentacion ----------
 const PHASE={ARRANQUE:"Yendo a la posición inicial",ESPERA:"Esperando INICIO",FLEXIONANDO:"Doblando el codo",
@@ -349,7 +362,7 @@ function render(d){
     } else log("Conectado. Estado: "+(ST[d.e]?ST[d.e].t:d.e));
     highlight(prevState,d.e); prevState=d.e;
   }
-  angTarget=d.a; $("ang").textContent=Math.round(d.a);
+  if(!MOVING.includes(d.e)){ angTarget=d.a; $("ang").textContent=Math.round(d.a); }
   setRange(d.ex,d.fl);
   $("phase").textContent = d.e==="PAUSADO" ? "En pausa"+(ST[d.pp]?" · "+ST[d.pp].t:"") : (PHASE[d.e]||d.e);
   const showSes = d.ses || d.s>0;
@@ -377,7 +390,8 @@ function tick(){
   if(last){
     const el=performance.now()-lastRecv;
     const k = source==="sim" ? sim.speed : 1;
-    const te=last.te+el*k;
+    const te=last.te+(last.e==="PAUSADO"?0:el*k);
+    if(MOVING.includes(last.e)){ const a=anguloAhora(last,te); angTarget=a; $("ang").textContent=Math.round(a); }
     if(last.de>0){
       $("bPhase").style.width=Math.min(100,100*te/last.de)+"%";
       $("phaseTime").textContent=(te/1000).toFixed(1)+" s de "+(last.de/1000).toFixed(1)+" s";
@@ -490,7 +504,7 @@ $("cfgNormal").onclick=()=>{cfgDirty=false;cfgMsg("Enviando…",true);sendConfig
 
 // Simulacion (misma logica que el firmware, valores de config.h)
 const sim={speed:1,timer:null};
-const NORMAL={ns:2,nr:15,ex:5,fl:110,pFlex:100,pExt:5000,pSer:60000,msGrado:10};
+const NORMAL={ns:2,nr:15,ex:0,fl:110,pFlex:100,pExt:5000,pSer:60000,msGrado:10};
 const FERIA=Object.assign({},NORMAL,{pSer:10000});
 const LIM={min:0,max:110,timeout:300000};
 let CFG=Object.assign({},FERIA), simMsg={cm:"",cn:0};
@@ -568,7 +582,7 @@ function startSim(){
     else if(S.e==="DESCANSO"&&te>=CFG.pSer){S.s++;S.r=1;rep();}
     const de={ARRANQUE:S.dur,FLEXIONANDO:S.dur,EXTENDIENDO:S.dur,VOLVIENDO_A_DESCANSO:S.dur,PAUSA_FLEXION:CFG.pFlex,PAUSA_EXTENSION:CFG.pExt,DESCANSO:CFG.pSer}[S.e]||0;
     render({e:S.e,a:S.a,s:S.s,ns:CFG.ns,r:S.r,nr:CFG.nr,rs:S.rs,sc:S.sc,ses:S.ses?1:0,te:S.clock-S.tState,de,
-      tt:S.ses?(S.e==="PAUSADO"?S.pClock:S.clock)-S.tSes:0,c:S.c,ex:CFG.ex,fl:CFG.fl,t:S.clock,pp:S.pp||"",
+      tt:S.ses?(S.e==="PAUSADO"?S.pClock:S.clock)-S.tSes:0,c:S.c,ex:CFG.ex,fl:CFG.fl,t:S.clock,pp:S.pp||"",o:S.from,d:S.to,
       pf:CFG.pFlex,pe:CFG.pExt,pd:CFG.pSer,mg:CFG.msGrado,md:simModo(),lmin:LIM.min,lmax:LIM.max,cm:simMsg.cm,cn:simMsg.cn});
   },100);
 }

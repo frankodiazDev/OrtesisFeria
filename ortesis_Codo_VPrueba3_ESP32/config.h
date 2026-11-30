@@ -26,7 +26,7 @@ const int SENTIDO_FLEXION = 1;
 const bool INICIAR_CON_FLEXION = true;
 
 // ---------- ANGULOS DEL MOVIMIENTO ----------
-const int ANGULO_EXTENSION = 5;     // codo ESTIRADO (punto calibrado)
+const int ANGULO_EXTENSION = 0;     // codo ESTIRADO (recto; servo en SERVO_EN_EXTENSION)
 const int ANGULO_FLEXION   = 110;   // codo DOBLADO  <-- ajustar con goniometro
 
 // ---------- LIMITES DE SEGURIDAD ----------
